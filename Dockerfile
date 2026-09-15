@@ -10,7 +10,8 @@ RUN apk update && apk add --no-cache \
     iputils \
     bind-tools \
     traceroute \
-    iproute2 \
+    iproute2-minimal \
+    iproute2-ss \
     net-tools \
     bash \
     jq \
@@ -18,8 +19,8 @@ RUN apk update && apk add --no-cache \
     mtr \
     iperf3 \
     nmap \
-    nmap-scripts \
     fping \
+    inetutils-telnet \
     # HTTP & API 调试
     httpie \
     apache2-utils \
@@ -28,16 +29,9 @@ RUN apk update && apk add --no-cache \
     # 抓包 & 流量分析
     tcpdump \
     tshark \
-    # TLS/SSL
-    openssl \
     # 网络调试工具
     socat \
     netcat-openbsd \
-    ethtool \
-    strace \
-    # 进程 & 文件描述符
-    procps \
-    lsof \
     && rm -rf /var/cache/apk/*
 
 # tcping: 安装 Go 编写的 tcping 工具
@@ -48,26 +42,13 @@ RUN apk add --no-cache go git \
     && rm -rf /root/go /root/.cache /tmp/*
 
 # 验证关键工具
-RUN echo "=== Verifying installed tools ===" && \
-    curl --version | head -1 && \
-    wget --version | head -1 && \
-    ping -V 2>&1 | head -1 && \
-    tcping --version 2>&1 | head -1 || true && \
-    dig -v 2>&1 | head -1 && \
-    nslookup -version 2>&1 | head -1 || true && \
-    traceroute --version 2>&1 | head -1 || true && \
-    ss --version 2>&1 | head -1 || true && \
-    netstat --version 2>&1 | head -1 || true && \
-    mtr --version 2>&1 | head -1 && \
-    iperf3 --version 2>&1 | head -1 && \
-    nmap --version 2>&1 | head -1 && \
-    tcpdump --version 2>&1 | head -1 || true && \
-    tshark --version 2>&1 | head -1 || true && \
-    openssl version && \
-    socat -V | head -2 && \
-    ps --version 2>&1 | head -1 || true && \
-    lsof -v 2>&1 | head -2 || true && \
-    echo "=== All tools verified ==="
+RUN set -eu; \
+    for tool in bash jq curl wget ping dig nslookup traceroute ip ss netstat \
+        mtr iperf3 nmap fping telnet tcping http ab whois tcpdump tshark socat nc; do \
+        command -v "$tool"; \
+    done; \
+    curl --version; \
+    iperf3 --version
 
 WORKDIR /root
 
