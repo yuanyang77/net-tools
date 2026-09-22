@@ -32,7 +32,7 @@ spec:
         - name: net-tools
           # 替换为集群可拉取的镜像地址，建议使用固定版本标签。
           # 本地集群可先将 net-tools:latest 导入节点的容器运行时。
-          image: net-tools:latest
+          image: cargo.stg.sbuxcf.net/platform-system-stg/net-tools:latest
           imagePullPolicy: IfNotPresent
           command: ["/bin/bash", "-c"]
           args:
