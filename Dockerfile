@@ -1,54 +1,54 @@
-FROM alpine:3.19
+# 单独编译 tcping，最终镜像不包含 Go 和构建依赖。
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS tcping-builder
+ARG TARGETOS
+ARG TARGETARCH
+WORKDIR /src
+RUN go mod init net-tools-tcping \
+    && go get github.com/cloverstd/tcping@v0.1.1 \
+    && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+        go build -o /out/tcping github.com/cloverstd/tcping
+
+# Debian 12 提供完整功能版的 netstat/telnet/wget（Alpine 为 busybox 精简版），apt 源原生支持 amd64/arm64。
+FROM debian:bookworm-slim
 
 LABEL maintainer="yanyuan"
 LABEL description="Network diagnostic tools container"
 
-RUN apk update && apk add --no-cache \
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    ca-certificates \
+    bash \
+    jq \
     # 基础网络工具
     curl \
     wget \
-    iputils \
-    bind-tools \
+    iputils-ping \
+    dnsutils \
     traceroute \
-    iproute2-minimal \
-    iproute2-ss \
     net-tools \
-    bash \
-    jq \
-    # 连通性 & 性能测试
-    mtr \
-    iperf3 \
-    nmap \
-    fping \
+    # TCP/UDP 连通性测试
     inetutils-telnet \
-    # HTTP & API 调试
-    httpie \
-    apache2-utils \
-    # DNS & 域名
-    whois \
-    # 抓包 & 流量分析
-    tcpdump \
-    tshark \
-    # 网络调试工具
-    socat \
     netcat-openbsd \
-    && rm -rf /var/cache/apk/*
+    # TLS 排障
+    openssl \
+    # 路径质量
+    mtr-tiny \
+    # 抓包
+    tcpdump \
+    && rm -rf /var/lib/apt/lists/*
 
-# tcping: 安装 Go 编写的 tcping 工具
-RUN apk add --no-cache go git \
-    && go install github.com/cloverstd/tcping@latest \
-    && cp /root/go/bin/tcping /usr/local/bin/tcping \
-    && apk del go git \
-    && rm -rf /root/go /root/.cache /tmp/*
+COPY --from=tcping-builder /out/tcping /usr/local/bin/tcping
 
-# 验证关键工具
+# 验证保留的工具存在、删除的工具不存在。
 RUN set -eu; \
-    for tool in bash jq curl wget ping dig nslookup traceroute ip ss netstat \
-        mtr iperf3 nmap fping telnet tcping http ab whois tcpdump tshark socat nc; do \
+    for tool in bash jq curl wget ping dig nslookup traceroute netstat ifconfig route \
+        telnet nc openssl mtr tcpdump tcping; do \
         command -v "$tool"; \
     done; \
     curl --version; \
-    iperf3 --version
+    openssl version; \
+    for tool in mysql mariadb http ab whois tshark socat nmap iperf3 fping ss ip; do \
+        if command -v "$tool"; then exit 1; fi; \
+    done
 
 WORKDIR /root
 

@@ -1,0 +1,65 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: net-tools
+  labels:
+    app.kubernetes.io/name: net-tools-job
+spec:
+  # 从 Job 开始计时，包含调度、拉取镜像等等待时间，最长保留 2 小时。
+  activeDeadlineSeconds: 7200
+  # 结束后由 TTL 控制器清理 Job 及其 Pod，不再自动创建任务。
+  ttlSecondsAfterFinished: 0
+  backoffLimit: 0
+  template:
+    metadata:
+      # 与常驻 Deployment 的标签区分，避免选错诊断 Pod。
+      labels:
+        app.kubernetes.io/name: net-tools-job
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 10
+      nodeSelector:
+        kubernetes.io/os: linux
+      hostNetwork: false
+      dnsPolicy: ClusterFirst
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      # 私有仓库按需配置同命名空间内已创建的拉取凭据。
+      # imagePullSecrets:
+      #   - name: registry-credentials
+      containers:
+        - name: net-tools
+          # 与常驻 Deployment 使用相同镜像，按需修改。
+          image: cargo.stg.sbuxcf.net/platform-system-stg/net-tools:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              trap 'exit 0' TERM INT
+              sleep 7200 &
+              wait $!
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+            privileged: false
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+              add:
+                - NET_RAW
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          volumeMounts:
+            - name: captures
+              mountPath: /captures
+      volumes:
+        - name: captures
+          emptyDir:
+            sizeLimit: 512Mi
